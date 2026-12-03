@@ -25,11 +25,13 @@ import type { Harness } from "@/api/domain/harnesses";
 import type { AgentTemplate } from "@/api/domain/agentTemplates";
 import type { Agent } from "@/api/domain/agents";
 import type { EgressPolicy } from "@/api/domain/egressPolicies";
+import type { Sandbox } from "@/api/domain/sandboxes";
 import {
   mockAgentInstances,
   mockAgentTemplates,
   mockAgents,
   mockEgressPolicies,
+  mockSandboxes,
   mockHarnesses,
   mockMcpServers,
   mockModels,
@@ -47,6 +49,7 @@ const created = {
   agentTemplates: [] as AgentTemplate[],
   harnesses: [] as Harness[],
   egressPolicies: [] as EgressPolicy[],
+  sandboxes: [] as Sandbox[],
 };
 
 /** Refs deleted during this browsing session, so a delete is visible too. */
@@ -521,4 +524,29 @@ export function saveEgressPolicy(row: EgressPolicy): EgressPolicy {
 export function deleteEgressPolicy(row: EgressPolicy): void {
   created.egressPolicies = created.egressPolicies.filter((existing) => existing.ref !== row.ref);
   markDeleted(egressKey(row));
+}
+
+// ---------------------------------------------------------------------------
+// Sandboxes
+// ---------------------------------------------------------------------------
+
+const sandboxKey = (id: string) => `Sandbox:${id}`;
+
+/** Every creator's; the fake narrows to the caller the way the controller does. */
+export function allSandboxes(): Sandbox[] {
+  return dedupeByRef([...mockSandboxes, ...created.sandboxes], (row) => row.id).filter((row) =>
+    isLive(sandboxKey(row.id)),
+  );
+}
+
+export function saveSandbox(row: Sandbox): Sandbox {
+  const at = created.sandboxes.findIndex((existing) => existing.id === row.id);
+  if (at === -1) created.sandboxes.push(row);
+  else created.sandboxes[at] = row;
+  return row;
+}
+
+export function deleteSandbox(id: string): void {
+  created.sandboxes = created.sandboxes.filter((existing) => existing.id !== id);
+  markDeleted(sandboxKey(id));
 }

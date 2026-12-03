@@ -43,6 +43,17 @@ func (a *Authorizer) Check(ctx context.Context, principal auth.Principal, verb a
 		if resource.Name == session.Id && (verb == auth.VerbGet || verb == auth.VerbCreate || verb == auth.VerbUpdate) {
 			return nil
 		}
+	case "Sandbox", "SandboxTemplate":
+		// An Agent works on sandboxes for the creator of its Session, so it is
+		// allowed exactly what that creator is, and no more. The sandbox service
+		// then narrows this to the sandboxes that admit this Agent.
+		if resource.Type == "SandboxTemplate" && verb != auth.VerbGet {
+			break
+		}
+		if session.GetCreator() == "" {
+			break
+		}
+		return a.users.Check(ctx, auth.Principal{ID: session.GetCreator()}, verb, resource)
 	case "Memory":
 		if resource.Name == session.GetAgent().GetRef().GetNamespace()+"/"+session.GetAgent().GetRef().GetName() &&
 			(verb == auth.VerbGet || verb == auth.VerbList || verb == auth.VerbCreate || verb == auth.VerbDelete) {

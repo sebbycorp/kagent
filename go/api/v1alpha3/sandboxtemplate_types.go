@@ -11,6 +11,12 @@ import (
 
 const SandboxTemplateKind = "SandboxTemplate"
 
+// SandboxTemplateDesktopAnnotation marks a template whose tools image can run
+// a desktop that serves VNC over WebSocket on the sandbox desktop port. Clients
+// offer the desktop only for templates with the value "true". It grants no
+// access: the sandbox service authorizes every desktop connection.
+const SandboxTemplateDesktopAnnotation = "kagent.dev/desktop"
+
 // SandboxTemplateWorkload identifies available software without selecting an agent
 // or guest entrypoint. The consumer owns startup.
 type SandboxTemplateWorkload struct {

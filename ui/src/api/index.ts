@@ -28,6 +28,7 @@ export type {
   ModelsApi,
   AgentInstancesApi,
   NamespacesApi,
+  SandboxesApi,
   PromptsApi,
   SubstrateApi,
   ReadOptions,
@@ -36,6 +37,7 @@ export type {
 export { invoke, operationIds } from "./operations";
 export type {
   AgentInstanceRef,
+  SandboxRef,
   ApiOperation,
   ApiOperations,
   OperationCallOptions,
@@ -84,6 +86,9 @@ export * from "./domain/agents";
 export * from "./domain/checkpoints";
 export * from "./domain/egressPolicies";
 export * from "./domain/sandboxTemplates";
+export * from "./domain/sandboxes";
+export { useSandbox, useSandboxes, useInvalidateSandboxes } from "./hooks/useSandboxes";
+export { sandboxDesktopUrl } from "./sandboxDesktopUrl";
 export {
   useEgressPolicies,
   useEgressPolicy,

@@ -31,6 +31,9 @@ type Config struct {
 	DefaultTTL             time.Duration
 	MaxTTL                 time.Duration
 	ExpirationPollInterval time.Duration
+	// CallingAgent names the Agent behind a verified runtime caller. Without it
+	// runtime callers are refused.
+	CallingAgent func(context.Context) (*apiv1.ResourceReference, error)
 }
 
 type Service struct {
@@ -59,11 +62,67 @@ func (s *Service) principal(ctx context.Context, verb auth.Verb, resource auth.R
 	return principal, nil
 }
 
+// caller is whose sandboxes a request works on, and which Agent, if any, is
+// acting. A person calling directly has no agent.
+type caller struct {
+	principal auth.Principal
+	owner     string
+	agent     *apiv1.ResourceReference
+}
+
+// caller authorizes the request and resolves it to a sandbox owner. A verified
+// runtime acts for the creator of its Session, as the Agent that Session runs;
+// neither comes from anything the runtime sent.
+func (s *Service) caller(ctx context.Context, verb auth.Verb, resource auth.Resource) (caller, error) {
+	principal, err := s.principal(ctx, verb, resource)
+	if err != nil {
+		return caller{}, err
+	}
+	if principal.RuntimeBinding == nil {
+		return caller{principal: principal, owner: principal.ID}, nil
+	}
+	if s.config.CallingAgent == nil || principal.RuntimeBinding.CreatorID == "" {
+		return caller{}, serviceerrors.NewPermissionDenied("Sandbox access denied", nil)
+	}
+	agent, err := s.config.CallingAgent(ctx)
+	if err != nil || agent.GetNamespace() == "" || agent.GetName() == "" {
+		return caller{}, serviceerrors.NewPermissionDenied("Sandbox access denied", err)
+	}
+	return caller{principal: principal, owner: principal.RuntimeBinding.CreatorID, agent: agent}, nil
+}
+
+// agentMayUse reports whether agent may use a sandbox with this access. A nil
+// agent is the owner calling directly, who always may.
+func agentMayUse(access *apiv1.SandboxAgentAccess, agent *apiv1.ResourceReference) bool {
+	if agent == nil || !access.GetRestricted() {
+		return true
+	}
+	for _, allowed := range access.GetAgents() {
+		if allowed.GetNamespace() == agent.GetNamespace() && allowed.GetName() == agent.GetName() {
+			return true
+		}
+	}
+	return false
+}
+
+// accessFor returns the access a new sandbox is created with. An agent cannot
+// admit other agents: a restricted sandbox it creates admits only itself.
+func accessFor(requested *apiv1.SandboxAgentAccess, agent *apiv1.ResourceReference) *apiv1.SandboxAgentAccess {
+	if !requested.GetRestricted() {
+		return nil
+	}
+	if agent != nil {
+		return &apiv1.SandboxAgentAccess{Restricted: true, Agents: []*apiv1.ResourceReference{proto.CloneOf(agent)}}
+	}
+	return proto.CloneOf(requested)
+}
+
 func (s *Service) Create(ctx context.Context, request *apiv1.CreateSandboxRequest) (*apiv1.Sandbox, error) {
-	principal, err := s.principal(ctx, auth.VerbCreate, auth.Resource{Type: "Sandbox"})
+	who, err := s.caller(ctx, auth.VerbCreate, auth.Resource{Type: "Sandbox"})
 	if err != nil {
 		return nil, err
 	}
+	principal := who.principal
 	ref := request.GetSandboxTemplate()
 	template := &v1alpha3.SandboxTemplate{}
 	err = s.config.Kube.Get(ctx, types.NamespacedName{Namespace: ref.GetNamespace(), Name: ref.GetName()}, template)
@@ -95,7 +154,8 @@ func (s *Service) Create(ctx context.Context, request *apiv1.CreateSandboxReques
 		return nil, err
 	}
 	instance, _, err := s.config.Store.CreateSandbox(ctx, &apiv1.Sandbox{
-		Id: id.String(), Creator: principal.ID, Name: request.Name, SandboxTemplate: ref,
+		Id: id.String(), Creator: who.owner, Name: request.Name, SandboxTemplate: ref,
+		AgentAccess: accessFor(request.GetAgentAccess(), who.agent),
 	}, request.RequestId, database.SandboxCreateOptions{RequestHash: hash, TemplateUID: string(template.UID), TTL: ttl})
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, serviceerrors.NewFailedPrecondition("SandboxTemplate has no prepared revision", err)
@@ -107,12 +167,19 @@ func (s *Service) Create(ctx context.Context, request *apiv1.CreateSandboxReques
 }
 
 func (s *Service) authorized(ctx context.Context, id string, verb auth.Verb) (*apiv1.Sandbox, error) {
-	principal, err := s.principal(ctx, verb, auth.Resource{Type: "Sandbox", Name: id})
+	who, err := s.caller(ctx, verb, auth.Resource{Type: "Sandbox", Name: id})
 	if err != nil {
 		return nil, err
 	}
-	instance, err := s.config.Store.GetSandbox(ctx, id, principal.ID)
-	return instance, sandboxError(err)
+	instance, err := s.config.Store.GetSandbox(ctx, id, who.owner)
+	if err != nil {
+		return nil, sandboxError(err)
+	}
+	// An agent that is not admitted learns nothing, not even that it exists.
+	if !agentMayUse(instance.GetAgentAccess(), who.agent) {
+		return nil, sandboxError(database.ErrNotFound)
+	}
+	return instance, nil
 }
 
 func (s *Service) Get(ctx context.Context, id string) (*apiv1.Sandbox, error) {
@@ -120,7 +187,7 @@ func (s *Service) Get(ctx context.Context, id string) (*apiv1.Sandbox, error) {
 }
 
 func (s *Service) List(ctx context.Context, request *apiv1.ListSandboxesRequest) (*apiv1.ListSandboxesResponse, error) {
-	principal, err := s.principal(ctx, auth.VerbList, auth.Resource{Type: "Sandbox"})
+	who, err := s.caller(ctx, auth.VerbList, auth.Resource{Type: "Sandbox"})
 	if err != nil {
 		return nil, err
 	}
@@ -142,14 +209,21 @@ func (s *Service) List(ctx context.Context, request *apiv1.ListSandboxesRequest)
 		}
 		after = string(decoded)
 	}
-	instances, err := s.config.Store.ListSandboxes(ctx, principal.ID, after, limit+1, request.SandboxTemplate)
+	instances, err := s.config.Store.ListSandboxes(ctx, who.owner, after, limit+1, request.SandboxTemplate)
 	if err != nil {
 		return nil, sandboxError(err)
 	}
-	response := &apiv1.ListSandboxesResponse{Sandboxes: instances, Page: &apiv1.PageResponse{}}
+	response := &apiv1.ListSandboxesResponse{Page: &apiv1.PageResponse{}}
 	if len(instances) > limit {
-		response.Sandboxes = instances[:limit]
+		instances = instances[:limit]
 		response.Page.NextPageToken = base64.RawURLEncoding.EncodeToString([]byte(instances[limit-1].Id))
+	}
+	// The page is cut on what the owner has, then filtered: an agent may get a
+	// short page, never a sandbox it is not admitted to.
+	for _, instance := range instances {
+		if agentMayUse(instance.GetAgentAccess(), who.agent) {
+			response.Sandboxes = append(response.Sandboxes, instance)
+		}
 	}
 	return response, nil
 }

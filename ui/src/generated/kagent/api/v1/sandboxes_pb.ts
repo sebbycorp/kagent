@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file kagent/api/v1/sandboxes.proto.
  */
 export const file_kagent_api_v1_sandboxes: GenFile = /*@__PURE__*/
-  fileDesc("Ch1rYWdlbnQvYXBpL3YxL3NhbmRib3hlcy5wcm90bxINa2FnZW50LmFwaS52MSKkAwoHU2FuZGJveBIKCgJpZBgBIAEoCRIPCgdjcmVhdG9yGAIgASgJEjoKEHNhbmRib3hfdGVtcGxhdGUYAyABKAsyIC5rYWdlbnQuYXBpLnYxLlJlc291cmNlUmVmZXJlbmNlEhkKEXByZXBhcmVkX3JldmlzaW9uGAQgASgJEioKBXN0YXRlGAUgASgOMhsua2FnZW50LmFwaS52MS5SdW50aW1lU3RhdGUSMgoJb3BlcmF0aW9uGAYgASgOMh8ua2FnZW50LmFwaS52MS5SdW50aW1lT3BlcmF0aW9uEicKB2ZhaWx1cmUYByABKAsyFi5rYWdlbnQuYXBpLnYxLkZhaWx1cmUSDAoEbmFtZRgIIAEoCRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLMAQoUQ3JlYXRlU2FuZGJveFJlcXVlc3QSQgoQc2FuZGJveF90ZW1wbGF0ZRgBIAEoCzIgLmthZ2VudC5hcGkudjEuUmVzb3VyY2VSZWZlcmVuY2VCBrpIA8gBARIeCgpyZXF1ZXN0X2lkGAIgASgJQgq6SAdyBRABGIABEhYKBG5hbWUYAyABKAlCCLpIBXIDGMgBEjgKA3R0bBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkIQukgNqgEKIgQIgKMFMgIIASJAChVDcmVhdGVTYW5kYm94UmVzcG9uc2USJwoHc2FuZGJveBgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2FuZGJveCIxChFHZXRTYW5kYm94UmVxdWVzdBIcCgpzYW5kYm94X2lkGAEgASgJQgi6SAVyA7ABASI9ChJHZXRTYW5kYm94UmVzcG9uc2USJwoHc2FuZGJveBgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2FuZGJveCJ8ChRMaXN0U2FuZGJveGVzUmVxdWVzdBIoCgRwYWdlGAEgASgLMhoua2FnZW50LmFwaS52MS5QYWdlUmVxdWVzdBI6ChBzYW5kYm94X3RlbXBsYXRlGAIgASgLMiAua2FnZW50LmFwaS52MS5SZXNvdXJjZVJlZmVyZW5jZSJtChVMaXN0U2FuZGJveGVzUmVzcG9uc2USKQoJc2FuZGJveGVzGAEgAygLMhYua2FnZW50LmFwaS52MS5TYW5kYm94EikKBHBhZ2UYAiABKAsyGy5rYWdlbnQuYXBpLnYxLlBhZ2VSZXNwb25zZSI1ChVTdXNwZW5kU2FuZGJveFJlcXVlc3QSHAoKc2FuZGJveF9pZBgBIAEoCUIIukgFcgOwAQEiQQoWU3VzcGVuZFNhbmRib3hSZXNwb25zZRInCgdzYW5kYm94GAEgASgLMhYua2FnZW50LmFwaS52MS5TYW5kYm94IjQKFFJlc3VtZVNhbmRib3hSZXF1ZXN0EhwKCnNhbmRib3hfaWQYASABKAlCCLpIBXIDsAEBIkAKFVJlc3VtZVNhbmRib3hSZXNwb25zZRInCgdzYW5kYm94GAEgASgLMhYua2FnZW50LmFwaS52MS5TYW5kYm94IjQKFERlbGV0ZVNhbmRib3hSZXF1ZXN0EhwKCnNhbmRib3hfaWQYASABKAlCCLpIBXIDsAEBIkAKFURlbGV0ZVNhbmRib3hSZXNwb25zZRInCgdzYW5kYm94GAEgASgLMhYua2FnZW50LmFwaS52MS5TYW5kYm94MrIECg5TYW5kYm94U2VydmljZRJaCg1DcmVhdGVTYW5kYm94EiMua2FnZW50LmFwaS52MS5DcmVhdGVTYW5kYm94UmVxdWVzdBokLmthZ2VudC5hcGkudjEuQ3JlYXRlU2FuZGJveFJlc3BvbnNlElEKCkdldFNhbmRib3gSIC5rYWdlbnQuYXBpLnYxLkdldFNhbmRib3hSZXF1ZXN0GiEua2FnZW50LmFwaS52MS5HZXRTYW5kYm94UmVzcG9uc2USWgoNTGlzdFNhbmRib3hlcxIjLmthZ2VudC5hcGkudjEuTGlzdFNhbmRib3hlc1JlcXVlc3QaJC5rYWdlbnQuYXBpLnYxLkxpc3RTYW5kYm94ZXNSZXNwb25zZRJdCg5TdXNwZW5kU2FuZGJveBIkLmthZ2VudC5hcGkudjEuU3VzcGVuZFNhbmRib3hSZXF1ZXN0GiUua2FnZW50LmFwaS52MS5TdXNwZW5kU2FuZGJveFJlc3BvbnNlEloKDVJlc3VtZVNhbmRib3gSIy5rYWdlbnQuYXBpLnYxLlJlc3VtZVNhbmRib3hSZXF1ZXN0GiQua2FnZW50LmFwaS52MS5SZXN1bWVTYW5kYm94UmVzcG9uc2USWgoNRGVsZXRlU2FuZGJveBIjLmthZ2VudC5hcGkudjEuRGVsZXRlU2FuZGJveFJlcXVlc3QaJC5rYWdlbnQuYXBpLnYxLkRlbGV0ZVNhbmRib3hSZXNwb25zZUI9WjtnaXRodWIuY29tL2thZ2VudC1kZXYva2FnZW50L2dvL2FwaS9nZW4va2FnZW50L2FwaS92MTthcGl2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_kagent_api_v1_common, file_kagent_api_v1_runtime, file_kagent_api_v1_sessions]);
+  fileDesc("Ch1rYWdlbnQvYXBpL3YxL3NhbmRib3hlcy5wcm90bxINa2FnZW50LmFwaS52MSLdAwoHU2FuZGJveBIKCgJpZBgBIAEoCRIPCgdjcmVhdG9yGAIgASgJEjoKEHNhbmRib3hfdGVtcGxhdGUYAyABKAsyIC5rYWdlbnQuYXBpLnYxLlJlc291cmNlUmVmZXJlbmNlEhkKEXByZXBhcmVkX3JldmlzaW9uGAQgASgJEioKBXN0YXRlGAUgASgOMhsua2FnZW50LmFwaS52MS5SdW50aW1lU3RhdGUSMgoJb3BlcmF0aW9uGAYgASgOMh8ua2FnZW50LmFwaS52MS5SdW50aW1lT3BlcmF0aW9uEicKB2ZhaWx1cmUYByABKAsyFi5rYWdlbnQuYXBpLnYxLkZhaWx1cmUSDAoEbmFtZRgIIAEoCRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI3CgxhZ2VudF9hY2Nlc3MYDCABKAsyIS5rYWdlbnQuYXBpLnYxLlNhbmRib3hBZ2VudEFjY2VzcyL8AQoSU2FuZGJveEFnZW50QWNjZXNzEhIKCnJlc3RyaWN0ZWQYASABKAgSOgoGYWdlbnRzGAIgAygLMiAua2FnZW50LmFwaS52MS5SZXNvdXJjZVJlZmVyZW5jZUIIukgFkgECECA6lQG6SJEBGo4BCi5zYW5kYm94X2FnZW50X2FjY2Vzcy5hZ2VudHNfcmVxdWlyZV9yZXN0cmljdGVkEjFhZ2VudHMgbWF5IGJlIGxpc3RlZCBvbmx5IHdoZW4gcmVzdHJpY3RlZCBpcyB0cnVlGil0aGlzLnJlc3RyaWN0ZWQgfHwgc2l6ZSh0aGlzLmFnZW50cykgPT0gMCKFAgoUQ3JlYXRlU2FuZGJveFJlcXVlc3QSQgoQc2FuZGJveF90ZW1wbGF0ZRgBIAEoCzIgLmthZ2VudC5hcGkudjEuUmVzb3VyY2VSZWZlcmVuY2VCBrpIA8gBARIeCgpyZXF1ZXN0X2lkGAIgASgJQgq6SAdyBRABGIABEhYKBG5hbWUYAyABKAlCCLpIBXIDGMgBEjgKA3R0bBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkIQukgNqgEKIgQIgKMFMgIIARI3CgxhZ2VudF9hY2Nlc3MYBSABKAsyIS5rYWdlbnQuYXBpLnYxLlNhbmRib3hBZ2VudEFjY2VzcyJAChVDcmVhdGVTYW5kYm94UmVzcG9uc2USJwoHc2FuZGJveBgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2FuZGJveCIxChFHZXRTYW5kYm94UmVxdWVzdBIcCgpzYW5kYm94X2lkGAEgASgJQgi6SAVyA7ABASI9ChJHZXRTYW5kYm94UmVzcG9uc2USJwoHc2FuZGJveBgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2FuZGJveCJ8ChRMaXN0U2FuZGJveGVzUmVxdWVzdBIoCgRwYWdlGAEgASgLMhoua2FnZW50LmFwaS52MS5QYWdlUmVxdWVzdBI6ChBzYW5kYm94X3RlbXBsYXRlGAIgASgLMiAua2FnZW50LmFwaS52MS5SZXNvdXJjZVJlZmVyZW5jZSJtChVMaXN0U2FuZGJveGVzUmVzcG9uc2USKQoJc2FuZGJveGVzGAEgAygLMhYua2FnZW50LmFwaS52MS5TYW5kYm94EikKBHBhZ2UYAiABKAsyGy5rYWdlbnQuYXBpLnYxLlBhZ2VSZXNwb25zZSI1ChVTdXNwZW5kU2FuZGJveFJlcXVlc3QSHAoKc2FuZGJveF9pZBgBIAEoCUIIukgFcgOwAQEiQQoWU3VzcGVuZFNhbmRib3hSZXNwb25zZRInCgdzYW5kYm94GAEgASgLMhYua2FnZW50LmFwaS52MS5TYW5kYm94IjQKFFJlc3VtZVNhbmRib3hSZXF1ZXN0EhwKCnNhbmRib3hfaWQYASABKAlCCLpIBXIDsAEBIkAKFVJlc3VtZVNhbmRib3hSZXNwb25zZRInCgdzYW5kYm94GAEgASgLMhYua2FnZW50LmFwaS52MS5TYW5kYm94IjQKFERlbGV0ZVNhbmRib3hSZXF1ZXN0EhwKCnNhbmRib3hfaWQYASABKAlCCLpIBXIDsAEBIkAKFURlbGV0ZVNhbmRib3hSZXNwb25zZRInCgdzYW5kYm94GAEgASgLMhYua2FnZW50LmFwaS52MS5TYW5kYm94MrIECg5TYW5kYm94U2VydmljZRJaCg1DcmVhdGVTYW5kYm94EiMua2FnZW50LmFwaS52MS5DcmVhdGVTYW5kYm94UmVxdWVzdBokLmthZ2VudC5hcGkudjEuQ3JlYXRlU2FuZGJveFJlc3BvbnNlElEKCkdldFNhbmRib3gSIC5rYWdlbnQuYXBpLnYxLkdldFNhbmRib3hSZXF1ZXN0GiEua2FnZW50LmFwaS52MS5HZXRTYW5kYm94UmVzcG9uc2USWgoNTGlzdFNhbmRib3hlcxIjLmthZ2VudC5hcGkudjEuTGlzdFNhbmRib3hlc1JlcXVlc3QaJC5rYWdlbnQuYXBpLnYxLkxpc3RTYW5kYm94ZXNSZXNwb25zZRJdCg5TdXNwZW5kU2FuZGJveBIkLmthZ2VudC5hcGkudjEuU3VzcGVuZFNhbmRib3hSZXF1ZXN0GiUua2FnZW50LmFwaS52MS5TdXNwZW5kU2FuZGJveFJlc3BvbnNlEloKDVJlc3VtZVNhbmRib3gSIy5rYWdlbnQuYXBpLnYxLlJlc3VtZVNhbmRib3hSZXF1ZXN0GiQua2FnZW50LmFwaS52MS5SZXN1bWVTYW5kYm94UmVzcG9uc2USWgoNRGVsZXRlU2FuZGJveBIjLmthZ2VudC5hcGkudjEuRGVsZXRlU2FuZGJveFJlcXVlc3QaJC5rYWdlbnQuYXBpLnYxLkRlbGV0ZVNhbmRib3hSZXNwb25zZUI9WjtnaXRodWIuY29tL2thZ2VudC1kZXYva2FnZW50L2dvL2FwaS9nZW4va2FnZW50L2FwaS92MTthcGl2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_kagent_api_v1_common, file_kagent_api_v1_runtime, file_kagent_api_v1_sessions]);
 
 /**
  * @generated from message kagent.api.v1.Sandbox
@@ -79,6 +79,13 @@ export type Sandbox = Message<"kagent.api.v1.Sandbox"> & {
    * @generated from field: google.protobuf.Timestamp expires_at = 11;
    */
   expiresAt?: Timestamp | undefined;
+
+  /**
+   * Which agents may use this sandbox. Unset means every agent acting for the creator.
+   *
+   * @generated from field: kagent.api.v1.SandboxAgentAccess agent_access = 12;
+   */
+  agentAccess?: SandboxAgentAccess | undefined;
 };
 
 /**
@@ -87,6 +94,35 @@ export type Sandbox = Message<"kagent.api.v1.Sandbox"> & {
  */
 export const SandboxSchema: GenMessage<Sandbox> = /*@__PURE__*/
   messageDesc(file_kagent_api_v1_sandboxes, 0);
+
+/**
+ * SandboxAgentAccess selects which agents may use a sandbox when they act for
+ * its creator. The creator may always use it directly. It never widens access
+ * to another user.
+ *
+ * @generated from message kagent.api.v1.SandboxAgentAccess
+ */
+export type SandboxAgentAccess = Message<"kagent.api.v1.SandboxAgentAccess"> & {
+  /**
+   * False admits every agent acting for the creator. True admits only the
+   * listed agents; an empty list admits none.
+   *
+   * @generated from field: bool restricted = 1;
+   */
+  restricted: boolean;
+
+  /**
+   * @generated from field: repeated kagent.api.v1.ResourceReference agents = 2;
+   */
+  agents: ResourceReference[];
+};
+
+/**
+ * Describes the message kagent.api.v1.SandboxAgentAccess.
+ * Use `create(SandboxAgentAccessSchema)` to create a new message.
+ */
+export const SandboxAgentAccessSchema: GenMessage<SandboxAgentAccess> = /*@__PURE__*/
+  messageDesc(file_kagent_api_v1_sandboxes, 1);
 
 /**
  * @generated from message kagent.api.v1.CreateSandboxRequest
@@ -113,6 +149,14 @@ export type CreateSandboxRequest = Message<"kagent.api.v1.CreateSandboxRequest">
    * @generated from field: google.protobuf.Duration ttl = 4;
    */
   ttl?: Duration | undefined;
+
+  /**
+   * Omission admits every agent acting for the creator. An agent that creates
+   * a restricted sandbox is always the only agent admitted.
+   *
+   * @generated from field: kagent.api.v1.SandboxAgentAccess agent_access = 5;
+   */
+  agentAccess?: SandboxAgentAccess | undefined;
 };
 
 /**
@@ -120,7 +164,7 @@ export type CreateSandboxRequest = Message<"kagent.api.v1.CreateSandboxRequest">
  * Use `create(CreateSandboxRequestSchema)` to create a new message.
  */
 export const CreateSandboxRequestSchema: GenMessage<CreateSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 1);
+  messageDesc(file_kagent_api_v1_sandboxes, 2);
 
 /**
  * @generated from message kagent.api.v1.CreateSandboxResponse
@@ -137,7 +181,7 @@ export type CreateSandboxResponse = Message<"kagent.api.v1.CreateSandboxResponse
  * Use `create(CreateSandboxResponseSchema)` to create a new message.
  */
 export const CreateSandboxResponseSchema: GenMessage<CreateSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 2);
+  messageDesc(file_kagent_api_v1_sandboxes, 3);
 
 /**
  * @generated from message kagent.api.v1.GetSandboxRequest
@@ -154,7 +198,7 @@ export type GetSandboxRequest = Message<"kagent.api.v1.GetSandboxRequest"> & {
  * Use `create(GetSandboxRequestSchema)` to create a new message.
  */
 export const GetSandboxRequestSchema: GenMessage<GetSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 3);
+  messageDesc(file_kagent_api_v1_sandboxes, 4);
 
 /**
  * @generated from message kagent.api.v1.GetSandboxResponse
@@ -171,7 +215,7 @@ export type GetSandboxResponse = Message<"kagent.api.v1.GetSandboxResponse"> & {
  * Use `create(GetSandboxResponseSchema)` to create a new message.
  */
 export const GetSandboxResponseSchema: GenMessage<GetSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 4);
+  messageDesc(file_kagent_api_v1_sandboxes, 5);
 
 /**
  * @generated from message kagent.api.v1.ListSandboxesRequest
@@ -193,7 +237,7 @@ export type ListSandboxesRequest = Message<"kagent.api.v1.ListSandboxesRequest">
  * Use `create(ListSandboxesRequestSchema)` to create a new message.
  */
 export const ListSandboxesRequestSchema: GenMessage<ListSandboxesRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 5);
+  messageDesc(file_kagent_api_v1_sandboxes, 6);
 
 /**
  * @generated from message kagent.api.v1.ListSandboxesResponse
@@ -215,7 +259,7 @@ export type ListSandboxesResponse = Message<"kagent.api.v1.ListSandboxesResponse
  * Use `create(ListSandboxesResponseSchema)` to create a new message.
  */
 export const ListSandboxesResponseSchema: GenMessage<ListSandboxesResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 6);
+  messageDesc(file_kagent_api_v1_sandboxes, 7);
 
 /**
  * @generated from message kagent.api.v1.SuspendSandboxRequest
@@ -232,7 +276,7 @@ export type SuspendSandboxRequest = Message<"kagent.api.v1.SuspendSandboxRequest
  * Use `create(SuspendSandboxRequestSchema)` to create a new message.
  */
 export const SuspendSandboxRequestSchema: GenMessage<SuspendSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 7);
+  messageDesc(file_kagent_api_v1_sandboxes, 8);
 
 /**
  * @generated from message kagent.api.v1.SuspendSandboxResponse
@@ -249,7 +293,7 @@ export type SuspendSandboxResponse = Message<"kagent.api.v1.SuspendSandboxRespon
  * Use `create(SuspendSandboxResponseSchema)` to create a new message.
  */
 export const SuspendSandboxResponseSchema: GenMessage<SuspendSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 8);
+  messageDesc(file_kagent_api_v1_sandboxes, 9);
 
 /**
  * @generated from message kagent.api.v1.ResumeSandboxRequest
@@ -266,7 +310,7 @@ export type ResumeSandboxRequest = Message<"kagent.api.v1.ResumeSandboxRequest">
  * Use `create(ResumeSandboxRequestSchema)` to create a new message.
  */
 export const ResumeSandboxRequestSchema: GenMessage<ResumeSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 9);
+  messageDesc(file_kagent_api_v1_sandboxes, 10);
 
 /**
  * @generated from message kagent.api.v1.ResumeSandboxResponse
@@ -283,7 +327,7 @@ export type ResumeSandboxResponse = Message<"kagent.api.v1.ResumeSandboxResponse
  * Use `create(ResumeSandboxResponseSchema)` to create a new message.
  */
 export const ResumeSandboxResponseSchema: GenMessage<ResumeSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 10);
+  messageDesc(file_kagent_api_v1_sandboxes, 11);
 
 /**
  * @generated from message kagent.api.v1.DeleteSandboxRequest
@@ -300,7 +344,7 @@ export type DeleteSandboxRequest = Message<"kagent.api.v1.DeleteSandboxRequest">
  * Use `create(DeleteSandboxRequestSchema)` to create a new message.
  */
 export const DeleteSandboxRequestSchema: GenMessage<DeleteSandboxRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 11);
+  messageDesc(file_kagent_api_v1_sandboxes, 12);
 
 /**
  * @generated from message kagent.api.v1.DeleteSandboxResponse
@@ -317,7 +361,7 @@ export type DeleteSandboxResponse = Message<"kagent.api.v1.DeleteSandboxResponse
  * Use `create(DeleteSandboxResponseSchema)` to create a new message.
  */
 export const DeleteSandboxResponseSchema: GenMessage<DeleteSandboxResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sandboxes, 12);
+  messageDesc(file_kagent_api_v1_sandboxes, 13);
 
 /**
  * SandboxService owns standalone scratch environments. Guest calls cannot target

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHref, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Tooltip } from "antd";
-import { FileText, Share2 } from "lucide-react";
+import { FileText, Monitor, Share2 } from "lucide-react";
 import { useTheme } from "@emotion/react";
 import toast from "react-hot-toast";
 import { ConversationComposer, type ConversationComposerHandle } from "@/components/conversation/ConversationComposer";
@@ -38,6 +38,10 @@ import { handOffFirstMessage, takeFirstMessage, type FirstMessage } from "@/api/
 import { useExtensionAgentLinks } from "@/appExtensions/hooks";
 import { agentUrl } from "@/components/agent/agentUrl";
 import { isMockMode } from "@/api/config";
+import { useDesktopSandboxes } from "@/components/sandbox-desktop/useDesktopSandboxes";
+
+// Loaded when somebody opens it: the desktop is not part of reading a conversation.
+const ConversationDesktopPanel = lazy(() => import("@/components/sandbox-desktop/ConversationDesktopPanel"));
 
 /**
  * What the not-ready alert says about a conversation that cannot take a message.
@@ -166,6 +170,19 @@ export function AgentConversationPage() {
   }, [conversation.messages]);
 
   const [isSharing, setSharing] = useState(false);
+  /*
+   * The desktop of a sandbox, beside the conversation.
+   *
+   * Open is held against the conversation it was opened in, as the saved marks below
+   * are and for the same reason: moving to another conversation must not carry an open
+   * desktop along, and reading it this way needs no effect to close it.
+   *
+   * Only on this page. The shared page (`SharedAgentPage`) is a different component
+   * and deliberately has none of this: a share grants a conversation, not a sandbox.
+   */
+  const desktops = useDesktopSandboxes();
+  const [desktopOpenIn, setDesktopOpenIn] = useState<string>();
+  const isDesktopOpen = id !== undefined && desktopOpenIn === id;
   const [isShowingDetails, setShowingDetails] = useState(false);
 
   const invalidateConversations = useInvalidateConversations();
@@ -569,6 +586,35 @@ export function AgentConversationPage() {
                     css={iconControlStyles(theme)}
                   />
                 </Tooltip>
+                {/* Disabled with the reason rather than hidden: a control that comes and
+                    goes with a poll reads as a page that cannot make up its mind. It
+                    enables itself when a sandbox with a desktop is ready, because the
+                    sandbox list re-reads on an interval. */}
+                <Tooltip
+                  placement="right"
+                  title={
+                    isDesktopOpen
+                      ? "Close the desktop"
+                      : desktops.sandboxes.length > 0
+                        ? "Show a sandbox's desktop beside this conversation"
+                        : desktops.error
+                          ? `Could not find out whether you have a desktop sandbox: ${desktops.error.message}`
+                          : "No desktop to show yet. This turns on once you have a running sandbox whose template has a desktop."
+                  }
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<Monitor size={16} aria-hidden />}
+                    onClick={() => setDesktopOpenIn(isDesktopOpen ? undefined : id)}
+                    // Closing is always allowed: the last sandbox can expire with the panel open.
+                    disabled={!isDesktopOpen && desktops.sandboxes.length === 0}
+                    aria-label="Desktop"
+                    aria-pressed={isDesktopOpen}
+                    data-testid="conversation-desktop-toggle"
+                    css={iconControlStyles(theme)}
+                  />
+                </Tooltip>
                 </>
               ) : null
             }
@@ -728,7 +774,17 @@ export function AgentConversationPage() {
           </div>
         </section>
 
-        {/* What the agent is, beside what it said. Its contents wait for the instance read; the column does not. */}
+        {/* In place of the agent panel rather than beside it: the conversation needs
+            the width more than it needs both. Unmounting it is what disconnects. */}
+        {isDesktopOpen ? (
+          <Suspense fallback={null}>
+            <ConversationDesktopPanel
+              messages={conversation.messages}
+              onClose={() => setDesktopOpenIn(undefined)}
+            />
+          </Suspense>
+        ) : (
+        /* What the agent is, beside what it said. Its contents wait for the instance read; the column does not. */
         <AgentContextAside ready={Boolean(instance.data ?? listedAgent)} unavailable={Boolean(instance.error)}>
           {instance.data ? (
             <AgentContextPanel
@@ -744,6 +800,7 @@ export function AgentConversationPage() {
             />
           ) : null}
         </AgentContextAside>
+        )}
       </div>
 
       <ConversationDetailsModal

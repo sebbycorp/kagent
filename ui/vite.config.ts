@@ -27,7 +27,10 @@ function devProxy(mode: string) {
     "http://127.0.0.1:8083";
 
   return {
-    "/api": { target, changeOrigin: true },
+    // `ws`, because a sandbox's desktop is a WebSocket under `/api`
+    // (`/api/sandboxes/<id>/vnc`). Without it the dev server accepts the upgrade
+    // request and never answers it.
+    "/api": { target, changeOrigin: true, ws: true },
     "/a2a": { target, changeOrigin: true },
   };
 }

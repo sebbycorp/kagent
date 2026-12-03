@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -85,6 +86,8 @@ func newTemplatesCmd() *cobra.Command {
 func newCreateCmd() *cobra.Command {
 	var requestID, name string
 	var ttl time.Duration
+	var agents []string
+	var private bool
 	cmd := &cobra.Command{
 		Use: "create TEMPLATE --request-id ID", Short: "Create a sandbox from a prepared template", Args: cobra.ExactArgs(1),
 		Long: "Create a sandbox. Retain --request-id and all inputs for retries; each call makes one lifecycle attempt. Activity does not extend the TTL.",
@@ -102,6 +105,13 @@ func newCreateCmd() *cobra.Command {
 				if cmd.Flags().Changed("ttl") {
 					request.Ttl = durationpb.New(ttl)
 				}
+				if private || len(agents) > 0 {
+					access, err := agentAccess(agents, options.Namespace)
+					if err != nil {
+						return err
+					}
+					request.AgentAccess = access
+				}
 				response, err := c.CreateSandbox(ctx, request)
 				if err != nil {
 					return fmt.Errorf("create sandbox (retry with request-id %q and identical inputs): %w", requestID, err)
@@ -113,8 +123,27 @@ func newCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&requestID, "request-id", "", "Stable idempotency key; reuse with identical inputs for retries")
 	cmd.Flags().StringVar(&name, "name", "", "Display name")
 	cmd.Flags().DurationVar(&ttl, "ttl", 0, "Lifetime (omission uses operator policy)")
+	cmd.Flags().StringArrayVar(&agents, "agent", nil, "Admit only this agent, as NAME or NAMESPACE/NAME; repeat for more (default: all your agents)")
+	cmd.Flags().BoolVar(&private, "private", false, "Admit no agent; only you can use the sandbox (combine with --agent to admit some)")
 	_ = cmd.MarkFlagRequired("request-id")
 	return cmd
+}
+
+// agentAccess restricts a sandbox to the named agents. A bare NAME is in the
+// selected namespace. No names admits no agent.
+func agentAccess(agents []string, namespace string) (*apiv1.SandboxAgentAccess, error) {
+	access := &apiv1.SandboxAgentAccess{Restricted: true}
+	for _, agent := range agents {
+		ref := &apiv1.ResourceReference{Namespace: namespace, Name: agent}
+		if ns, name, qualified := strings.Cut(agent, "/"); qualified {
+			ref.Namespace, ref.Name = ns, name
+		}
+		if ref.Namespace == "" || ref.Name == "" {
+			return nil, fmt.Errorf("agent %q must be NAME or NAMESPACE/NAME", agent)
+		}
+		access.Agents = append(access.Agents, ref)
+	}
+	return access, nil
 }
 
 func newListCmd() *cobra.Command {

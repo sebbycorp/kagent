@@ -59,6 +59,7 @@ type sandboxCreateInput struct {
 	RequestID  string `json:"request_id" jsonschema:"Stable idempotency key; reuse for retries with identical inputs"`
 	Name       string `json:"name,omitempty"`
 	TTLSeconds int64  `json:"ttl_seconds,omitempty" jsonschema:"Lifetime in seconds; omission uses operator policy"`
+	Private    bool   `json:"private,omitempty" jsonschema:"When true, the user's other agents cannot see or use this sandbox; only you and the user can"`
 }
 
 type sandboxListInput struct {
@@ -258,6 +259,10 @@ func registerSandboxTools(server *mcp.Server, service *sandbox.Service, template
 		request := &apiv1.CreateSandboxRequest{SandboxTemplate: &apiv1.ResourceReference{Namespace: in.Namespace, Name: in.Template}, RequestId: in.RequestID, Name: in.Name}
 		if in.TTLSeconds != 0 {
 			request.Ttl = &durationpb.Duration{Seconds: in.TTLSeconds}
+		}
+		if in.Private {
+			// The service admits only the calling Agent to a restricted sandbox it creates.
+			request.AgentAccess = &apiv1.SandboxAgentAccess{Restricted: true}
 		}
 		if err := protovalidate.Validate(request); err != nil {
 			return sandboxSummary{}, err

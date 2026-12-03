@@ -44,6 +44,8 @@ import { PromptNewPage } from "@/pages/PromptNewPage";
 import { PromptDetailPage } from "@/pages/PromptDetailPage";
 import { PromptEditPage } from "@/pages/PromptEditPage";
 import { SubstratePage } from "@/pages/SubstratePage";
+import { SandboxesPage } from "@/pages/sandboxes/SandboxesPage";
+import { SandboxDesktopPage } from "@/pages/sandboxes/SandboxDesktopPage";
 import { AppDetailPage } from "@/pages/AppDetailPage";
 import { SharedAgentPage } from "@/pages/SharedAgentPage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -109,6 +111,8 @@ const coreLayoutRoutes: (RouteObject & { key: string })[] = [
   { key: "scheduledRun", path: paths.scheduledRun, element: <ScheduledRunPage /> },
   { key: "scheduledRunEdit", path: paths.scheduledRunEdit, element: <ScheduledRunEditPage /> },
   { key: "substrate", path: paths.substrate, element: <SubstratePage /> },
+  { key: "sandboxes", path: paths.sandboxes, element: <SandboxesPage /> },
+  { key: "sandboxDesktop", path: paths.sandboxDesktop, element: <SandboxDesktopPage /> },
   { key: "appDetail", path: paths.appDetail, element: <AppDetailPage /> },
   { key: "sharedAgent", path: paths.sharedAgent, element: <SharedAgentPage /> },
 ];

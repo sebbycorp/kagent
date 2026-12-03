@@ -47,6 +47,7 @@ import type {
 } from "./domain/agentTemplates";
 import type { EgressPolicy, EgressPolicyResource } from "./domain/egressPolicies";
 import type { SandboxTemplate } from "./domain/sandboxTemplates";
+import type { DesktopControlOwner, Sandbox, SandboxAgentAccess } from "./domain/sandboxes";
 import type {
   SubstrateActorPageInput,
   SubstrateWorkerPageInput,
@@ -202,6 +203,25 @@ export interface EgressPoliciesApi {
   sandboxTemplates(namespace?: string, options?: ReadOptions): Promise<SandboxTemplate[]>;
 }
 
+/** The caller's own scratch environments, and the desktop inside one. */
+export interface SandboxesApi {
+  list(options?: ReadOptions): Promise<Sandbox[]>;
+  get(id: string, options?: ReadOptions): Promise<Sandbox>;
+  /** `requestId` is the idempotency key: a retry of a failed create repeats it. */
+  create(input: {
+    template: ResourceRefInput;
+    requestId: string;
+    name?: string;
+    /** Omit to share with every agent acting for the caller. Cannot be changed later. */
+    agentAccess?: SandboxAgentAccess;
+  }): Promise<Sandbox>;
+  remove(id: string): Promise<void>;
+  /** Resolves once the desktop is listening; rejects if its start script fails. */
+  startDesktop(id: string, options?: ReadOptions): Promise<void>;
+  /** Blocks the agent's input (`human`) or hands the desktop back to it (`agent`). */
+  setDesktopControl(id: string, owner: DesktopControlOwner, options?: ReadOptions): Promise<void>;
+}
+
 export interface AgentInstancesApi {
   list(
     options?: ReadOptions & {
@@ -294,6 +314,7 @@ export interface KagentApiClient {
   agentInstances: AgentInstancesApi;
   agentBuildingBlocks: AgentBuildingBlocksApi;
   egressPolicies: EgressPoliciesApi;
+  sandboxes: SandboxesApi;
 }
 
 export function createApiClient(): KagentApiClient {
@@ -376,6 +397,20 @@ export function createApiClient(): KagentApiClient {
       remove: (namespace, name) => invoke("egressPolicies.delete", { namespace, name }),
       sandboxTemplates: (namespace, options) =>
         invoke("sandboxTemplates.list", { namespace }, options).then(sortedByRef),
+    },
+
+    sandboxes: {
+      // Newest first: the one a reader just made is the one they are looking for.
+      list: (options) =>
+        invoke("sandboxes.list", {}, options).then((rows) =>
+          rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)),
+        ),
+      get: (id, options) => invoke("sandboxes.get", { id }, options),
+      create: (input) => invoke("sandboxes.create", input),
+      remove: (id) => invoke("sandboxes.delete", { id }),
+      startDesktop: (id, options) => invoke("sandboxes.startDesktop", { id }, options),
+      setDesktopControl: (id, owner, options) =>
+        invoke("sandboxes.setDesktopControl", { id, owner }, options),
     },
 
     agentInstances: {

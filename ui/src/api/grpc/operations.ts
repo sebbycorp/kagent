@@ -35,6 +35,11 @@ import { ScheduledRunService } from "@/generated/kagent/api/v1/scheduled_runs_pb
  * nothing in the app calls them yet. Adding one is a new id here, not a new path
  * anywhere else.
  *
+ * - **`sandboxes.startDesktop`** and **`sandboxes.setDesktopControl`** are each
+ *   `ProcessService/StartProcess` followed by `GetProcess` until the process exits. The guest services are upstream
+ *   (`ateenv.v1alpha`), served by the same apiserver, and know nothing of sandboxes:
+ *   which one a call is for travels as `kagent-sandbox-id` metadata on every call.
+ *
  * `CheckpointService` is reached through the `agentInstances.checkpoints.*` ids, and
  * **`agentInstances.fork`** composes two of them — a checkpoint of the conversation
  * as it stands, then a fork of it. `GetCheckpoint` and `DeleteCheckpoint` have no id:
@@ -60,6 +65,8 @@ import {
   SandboxTemplateService,
   type SandboxTemplate as PbSandboxTemplate,
 } from "@/generated/kagent/api/v1/sandbox_templates_pb";
+import { SandboxService, type Sandbox as PbSandbox } from "@/generated/kagent/api/v1/sandboxes_pb";
+import { ProcessService, ProcessState } from "@/generated/ateenv/v1alpha/guest_pb";
 import type { SessionShare as PbSessionShare } from "@/generated/kagent/api/v1/sessions_pb";
 import type { Session as PbSession } from "@/generated/kagent/api/v1/sessions_pb";
 import {
@@ -110,6 +117,7 @@ import type {
 import type { Checkpoint, CheckpointState } from "../domain/checkpoints";
 import type { EgressPolicy, EgressPolicyResource } from "../domain/egressPolicies";
 import type { SandboxTemplate, SandboxTemplateResource } from "../domain/sandboxTemplates";
+import { SANDBOX_ID_HEADER, normalizeAgentAccess, type Sandbox } from "../domain/sandboxes";
 import type {
   ApiOperations,
   OperationCallOptions,
@@ -1316,6 +1324,232 @@ const egressPolicies: Pick<
 
 // endregion
 
+// region Sandboxes
+
+function toSandbox(sandbox: PbSandbox): Sandbox {
+  return {
+    id: sandbox.id,
+    name: sandbox.name,
+    creator: sandbox.creator,
+    template: orUndefined(refToString(sandbox.sandboxTemplate)),
+    // The same two enums a Session carries, read the same way: see `toAgentInstance`
+    // for why the fallback to "unknown" is not dead code.
+    state: INSTANCE_STATE_BY_ENUM[sandbox.state] ?? "unknown",
+    operation: INSTANCE_OPERATION_BY_ENUM[sandbox.operation] ?? "unknown",
+    failure: sandbox.failure
+      ? {
+          reason: orUndefined(sandbox.failure.reason),
+          message: orUndefined(sandbox.failure.message),
+        }
+      : undefined,
+    createdAt: isoFrom(sandbox.createdAt),
+    expiresAt: isoFrom(sandbox.expiresAt),
+    agentAccess: normalizeAgentAccess(sandbox.agentAccess),
+  };
+}
+
+/**
+ * The access a create sends: nothing at all for shared, the whole message otherwise.
+ *
+ * Shared is the controller's meaning of an absent message, so it is left absent
+ * rather than spelled `restricted: false`. A restricted access is sent even with no
+ * agents in it — `{ restricted: true, agents: [] }` is how "no agent at all" is said,
+ * and dropping it for being empty would quietly make a private sandbox a shared one.
+ */
+function createAccess(access: Sandbox["agentAccess"] | undefined) {
+  const normal = normalizeAgentAccess(access);
+  return normal.restricted ? normal : undefined;
+}
+
+/** Idempotent; exits 0 once the VNC ports are listening, at once if they already are. */
+const START_DESKTOP_COMMAND = ["/usr/local/bin/start-desktop.sh"];
+const GUEST_POLL_INTERVAL_MS = 500;
+/** The script answers within about ten seconds; well past that it is stuck, not slow. */
+const DESKTOP_START_TIMEOUT_MS = 60_000;
+
+/**
+ * Creation runs inline: the RPC answers once the sandbox is up, not once it is
+ * accepted, so the default unary deadline would abandon a create that was going to
+ * succeed.
+ */
+const SANDBOX_CREATE_TIMEOUT_MS = 180_000;
+
+/** A pause a cancelled operation does not sit out. */
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Marks who is driving the desktop; the agent's synthetic input is refused while it is `human`. */
+const DESKTOP_CONTROL_COMMAND = "desktop-control";
+/** It writes a marker and exits; ten seconds without an answer is a stuck sandbox. */
+const DESKTOP_CONTROL_TIMEOUT_MS = 10_000;
+
+/**
+ * Runs a command inside a sandbox to completion and answers with its exit code.
+ *
+ * `StartProcess` returns as soon as the process exists, so this is that call and then
+ * `GetProcess` until the process has exited. Output is not read: that is a stream
+ * (`StreamProcessOutput`), and nothing here needs more than whether it worked.
+ *
+ * A nonzero exit is the caller's to judge and word; only a command that never
+ * finishes is a failure of this function's own.
+ */
+async function runGuestCommand(
+  operation: keyof ApiOperations,
+  sandboxId: string,
+  command: readonly string[],
+  options: OperationCallOptions,
+  limit: { timeoutMs: number; timedOut: string },
+): Promise<number> {
+  // The guest services do not take a sandbox in the request: it is call metadata,
+  // and a call without it has nowhere to go.
+  const guestCall = {
+    ...call(operation, options),
+    headers: { [SANDBOX_ID_HEADER]: sandboxId },
+  };
+  const processes = serviceClient(ProcessService);
+
+  let proc = await rpc("ProcessService/StartProcess", options.signal, () =>
+    processes.startProcess({ command: [...command] }, guestCall),
+  );
+
+  const getName = "ProcessService/GetProcess";
+  const deadline = Date.now() + limit.timeoutMs;
+  while (proc.state !== ProcessState.EXITED) {
+    if (Date.now() >= deadline) {
+      throw new ApiError(limit.timedOut, { kind: "timeout", url: getName });
+    }
+    await pause(GUEST_POLL_INTERVAL_MS, options.signal);
+    const processId = proc.processId;
+    proc = await rpc(getName, options.signal, () => processes.getProcess({ processId }, guestCall));
+  }
+  return proc.exitCode;
+}
+
+const sandboxes: Pick<
+  ApiOperations,
+  | "sandboxes.list"
+  | "sandboxes.get"
+  | "sandboxes.create"
+  | "sandboxes.delete"
+  | "sandboxes.startDesktop"
+  | "sandboxes.setDesktopControl"
+> = {
+  // Paged like `agentInstances.list`, and followed to the end for the same reasons.
+  "sandboxes.list": async (input, options) => {
+    const name = "SandboxService/ListSandboxes";
+    const rows: Sandbox[] = [];
+    let pageToken = "";
+
+    for (let page = 0; page < INSTANCE_PAGE_LIMIT; page += 1) {
+      const response = await rpc(name, options.signal, () =>
+        serviceClient(SandboxService).listSandboxes(
+          { sandboxTemplate: input.template, page: { pageToken } },
+          call("sandboxes.list", options),
+        ),
+      );
+      rows.push(...list(response.sandboxes).map(toSandbox));
+
+      const next = response.page?.nextPageToken ?? "";
+      if (!next) return rows;
+      if (next === pageToken) {
+        throw new ApiError(
+          "The API repeated the same page of sandboxes instead of advancing.",
+          { kind: "parse", url: name },
+        );
+      }
+      pageToken = next;
+    }
+
+    throw new ApiError(
+      `The API offered more than ${INSTANCE_PAGE_LIMIT} pages of sandboxes; the list was not read to the end.`,
+      { kind: "parse", url: name },
+    );
+  },
+
+  "sandboxes.get": async (input, options) => {
+    const name = "SandboxService/GetSandbox";
+    const response = await rpc(name, options.signal, () =>
+      serviceClient(SandboxService).getSandbox(
+        { sandboxId: input.id },
+        call("sandboxes.get", options),
+      ),
+    );
+    return toSandbox(required(response.sandbox, name, `sandbox ${input.id}`));
+  },
+
+  "sandboxes.create": async (input, options) => {
+    const name = "SandboxService/CreateSandbox";
+    const response = await rpc(name, options.signal, () =>
+      serviceClient(SandboxService).createSandbox(
+        // No `ttl`: omission is the operator's default, which is a better answer
+        // than a lifetime invented here.
+        {
+          sandboxTemplate: input.template,
+          requestId: input.requestId,
+          name: input.name ?? "",
+          agentAccess: createAccess(input.agentAccess),
+        },
+        { ...call("sandboxes.create", options), timeoutMs: SANDBOX_CREATE_TIMEOUT_MS },
+      ),
+    );
+    return toSandbox(required(response.sandbox, name, "created sandbox"));
+  },
+
+  "sandboxes.delete": async (input, options) => {
+    await rpc("SandboxService/DeleteSandbox", options.signal, () =>
+      serviceClient(SandboxService).deleteSandbox(
+        { sandboxId: input.id },
+        call("sandboxes.delete", options),
+      ),
+    );
+  },
+
+  "sandboxes.startDesktop": async (input, options) => {
+    const exitCode = await runGuestCommand("sandboxes.startDesktop", input.id, START_DESKTOP_COMMAND, options, {
+      timeoutMs: DESKTOP_START_TIMEOUT_MS,
+      timedOut: `The desktop did not finish starting within ${DESKTOP_START_TIMEOUT_MS / 1000} seconds.`,
+    });
+    if (exitCode !== 0) {
+      throw new ApiError(
+        `The desktop failed to start: ${START_DESKTOP_COMMAND[0]} exited with code ${exitCode}. ` +
+          "Check that the sandbox's image includes the desktop.",
+        { kind: "http", url: "ProcessService/GetProcess" },
+      );
+    }
+  },
+
+  "sandboxes.setDesktopControl": async (input, options) => {
+    const command = [DESKTOP_CONTROL_COMMAND, input.owner];
+    const exitCode = await runGuestCommand("sandboxes.setDesktopControl", input.id, command, options, {
+      timeoutMs: DESKTOP_CONTROL_TIMEOUT_MS,
+      timedOut: `Handing desktop control to the ${input.owner} did not finish within ${DESKTOP_CONTROL_TIMEOUT_MS / 1000} seconds.`,
+    });
+    if (exitCode !== 0) {
+      throw new ApiError(
+        `Could not hand desktop control to the ${input.owner}: ${command.join(" ")} exited with code ${exitCode}.`,
+        { kind: "http", url: "ProcessService/GetProcess" },
+      );
+    }
+  },
+};
+
+// endregion
+
 // region Cluster
 
 /** Convert upstream inventory rows for the UI. */
@@ -1525,6 +1759,7 @@ export const defaultOperations: ApiOperations = {
  ...agents,
   ...agentBuildingBlocks,
   ...egressPolicies,
+  ...sandboxes,
   ...models,
   ...toolServers,
   ...prompts,

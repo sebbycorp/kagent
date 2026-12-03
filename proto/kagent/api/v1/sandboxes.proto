@@ -42,6 +42,23 @@ message Sandbox {
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp updated_at = 10;
   google.protobuf.Timestamp expires_at = 11;
+  // Which agents may use this sandbox. Unset means every agent acting for the creator.
+  SandboxAgentAccess agent_access = 12;
+}
+
+// SandboxAgentAccess selects which agents may use a sandbox when they act for
+// its creator. The creator may always use it directly. It never widens access
+// to another user.
+message SandboxAgentAccess {
+  option (buf.validate.message).cel = {
+    id: "sandbox_agent_access.agents_require_restricted"
+    message: "agents may be listed only when restricted is true"
+    expression: "this.restricted || size(this.agents) == 0"
+  };
+  // False admits every agent acting for the creator. True admits only the
+  // listed agents; an empty list admits none.
+  bool restricted = 1;
+  repeated ResourceReference agents = 2 [(buf.validate.field).repeated.max_items = 32];
 }
 
 message CreateSandboxRequest {
@@ -56,6 +73,9 @@ message CreateSandboxRequest {
     gte: {seconds: 1}
     lte: {seconds: 86400}
   }];
+  // Omission admits every agent acting for the creator. An agent that creates
+  // a restricted sandbox is always the only agent admitted.
+  SandboxAgentAccess agent_access = 5;
 }
 message CreateSandboxResponse {
   Sandbox sandbox = 1;

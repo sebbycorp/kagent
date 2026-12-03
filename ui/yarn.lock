@@ -1047,6 +1047,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@novnc/novnc@npm:1.7.0":
+  version: 1.7.0
+  resolution: "@novnc/novnc@npm:1.7.0"
+  checksum: 10c0/996cd58a9d911b4862b023e460905dcd57ea73a3686e90097768fa560da6876cbc9791bf34386b15a4182974f915c58ae76596602050f563ce3fe292b4449c99
+  languageName: node
+  linkType: hard
+
 "@open-draft/deferred-promise@npm:^2.2.0":
   version: 2.2.0
   resolution: "@open-draft/deferred-promise@npm:2.2.0"
@@ -2454,6 +2461,13 @@ __metadata:
   dependencies:
     undici-types: "npm:~8.9.0"
   checksum: 10c0/5cb63f644f6e85a257a9cd2403cbcbe196760e2a35fd3ec9fb8b5cff663e14cc832b198cc17b53f870a2e30900ed45a1fb3f53e6589aba26b8e8c484aa672053
+  languageName: node
+  linkType: hard
+
+"@types/novnc__novnc@npm:^1":
+  version: 1.7.0
+  resolution: "@types/novnc__novnc@npm:1.7.0"
+  checksum: 10c0/685d8359d81f599b51bb414721e370513349eaa1f11acfbbfa3c3a2df2e35d934f1a15867c5f2dae9036e4c538c3eb88e4065546e1c01ef8efc2631fdc868987
   languageName: node
   linkType: hard
 
@@ -4614,12 +4628,14 @@ __metadata:
     "@emotion/react": "npm:^11.14.0"
     "@eslint/js": "npm:^10.0.1"
     "@monaco-editor/react": "npm:^4.7.0"
+    "@novnc/novnc": "npm:1.7.0"
     "@playwright/test": "npm:^1.65.0"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/jest-dom": "npm:^7.0.1"
     "@testing-library/react": "npm:^16.3.3"
     "@testing-library/user-event": "npm:^14.6.10"
     "@types/node": "npm:^26.6.6"
+    "@types/novnc__novnc": "npm:^1"
     "@types/react": "npm:^19.3.0"
     "@types/react-dom": "npm:^19.3.0"
     "@vitejs/plugin-react": "npm:^6.3.0"

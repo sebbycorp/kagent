@@ -27,6 +27,7 @@ import type { Agent, AgentSpec, AgentStatus } from "@/api/domain/agents";
 import type { AgentTemplate } from "@/api/domain/agentTemplates";
 import type { EgressPolicy, EgressPolicySpec } from "@/api/domain/egressPolicies";
 import type { SandboxTemplate } from "@/api/domain/sandboxTemplates";
+import { DESKTOP_ANNOTATION, type Sandbox } from "@/api/domain/sandboxes";
 import type { BuiltinSkillsCatalog } from "@/api/runtimeConfig";
 
 export const mockModels: ModelConfig[] = [
@@ -1040,18 +1041,31 @@ function sandboxTemplate(
   name: string,
   refs: string[],
   condition: { status: string; reason: string; message: string },
+  options: { ready?: boolean; annotations?: Record<string, string> } = {},
 ): SandboxTemplate {
+  const ready = options.ready ?? true;
   return {
     ref: `${namespace}/${name}`,
     namespace,
     name,
     resource: {
-      metadata: { name, namespace, generation: 1 },
+      metadata: { name, namespace, generation: 1, ...(options.annotations ? { annotations: options.annotations } : {}) },
       spec: { egressPolicyRefs: refs.map((ref) => ({ name: ref })) },
-      status: { conditions: [{ type: "EgressPoliciesApplied", ...condition, observedGeneration: 1 }] },
+      status: {
+        conditions: [
+          // `sandbox_reconciler.go` sets both on every template, and Ready is
+          // independent of grant admission.
+          ready
+            ? { type: "Ready", status: "True", reason: "Prepared", message: "Sandbox runtime is prepared", observedGeneration: 1 }
+            : { type: "Ready", status: "False", reason: "Preparing", message: "Waiting for the prepared sandbox snapshot", observedGeneration: 1 },
+          { type: "EgressPoliciesApplied", ...condition, observedGeneration: 1 },
+        ],
+      },
     },
   };
 }
+
+const GRANTS_APPLIED = { status: "True", reason: "Applied", message: "All egress grants are admitted" };
 
 /** Only the fields the UI reads; a real SandboxTemplate also carries workload and substrate. */
 export const mockSandboxTemplates: SandboxTemplate[] = [
@@ -1065,4 +1079,85 @@ export const mockSandboxTemplates: SandboxTemplate[] = [
     reason: "Applied",
     message: "All egress grants are admitted",
   }),
+  // The one whose image ships the desktop, which is what the annotation says.
+  sandboxTemplate("kagent", "desktop-sandbox", [], GRANTS_APPLIED, {
+    annotations: { [DESKTOP_ANNOTATION]: "true" },
+  }),
+  // Still preparing, so the "new sandbox" picker has something it must refuse.
+  sandboxTemplate("platform", "gpu-sandbox", [], GRANTS_APPLIED, { ready: false }),
+];
+
+const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+/**
+ * Sandboxes, as `SandboxService` reports them: database rows, not custom resources.
+ *
+ * Dated relative to now rather than fixed, because the page shows time left: a
+ * fixture with a calendar date is an expired sandbox the day after it is written.
+ */
+/** Every agent acting for the creator: what a sandbox is unless it says otherwise. */
+const SHARED = { restricted: false, agents: [] };
+
+export const mockSandboxes: Sandbox[] = [
+  {
+    // Ready, on the desktop-capable template: the row that offers a desktop.
+    id: "3d5f8a12-7c44-4e0b-9b1a-6f2e0c8d4a01",
+    name: "Browser scratch",
+    creator: MOCK_INSTANCE_CREATOR,
+    template: "kagent/desktop-sandbox",
+    state: "ready",
+    operation: "unspecified",
+    createdAt: minutesFromNow(-25),
+    expiresAt: minutesFromNow(35),
+    // Kept to one agent, so the list has a restricted row with somebody in it.
+    agentAccess: { restricted: true, agents: [{ namespace: "kagent", name: "k8s-agent-7f3a91c" }] },
+  },
+  {
+    // Ready, but its template has no desktop: no button.
+    id: "8e1b2c34-5d6f-4a70-8b9c-0d1e2f3a4b02",
+    name: "",
+    creator: MOCK_INSTANCE_CREATOR,
+    template: "analytics/report-sandbox",
+    state: "ready",
+    operation: "unspecified",
+    createdAt: minutesFromNow(-90),
+    expiresAt: minutesFromNow(1350),
+    agentAccess: SHARED,
+  },
+  {
+    // Desktop-capable but not up yet: capable is not the same as openable.
+    id: "c47a9d50-2e3f-4b61-a7c8-9d0e1f2a3b03",
+    name: "Still starting",
+    creator: MOCK_INSTANCE_CREATOR,
+    template: "kagent/desktop-sandbox",
+    state: "creating",
+    operation: "create",
+    createdAt: minutesFromNow(-1),
+    expiresAt: minutesFromNow(59),
+    agentAccess: SHARED,
+  },
+  {
+    id: "f09b6e71-4a5c-4d82-b3e4-5f6a7b8c9d04",
+    name: "Out of capacity",
+    creator: MOCK_INSTANCE_CREATOR,
+    template: "kagent/python-sandbox",
+    state: "failed",
+    operation: "unspecified",
+    failure: { reason: "WorkerUnavailable", message: "No worker in pool kagent-default had capacity." },
+    createdAt: minutesFromNow(-200),
+    expiresAt: minutesFromNow(40),
+    agentAccess: { restricted: true, agents: [] },
+  },
+  {
+    // Somebody else's. The controller never lists it, and neither does the fake.
+    id: "a1c2e3f4-0b1d-4c2e-8f3a-4b5c6d7e8f05",
+    name: "Not yours",
+    creator: "bob@example.com",
+    template: "kagent/desktop-sandbox",
+    state: "ready",
+    operation: "unspecified",
+    createdAt: minutesFromNow(-10),
+    expiresAt: minutesFromNow(50),
+    agentAccess: SHARED,
+  },
 ];

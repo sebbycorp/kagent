@@ -20,8 +20,9 @@ import { clearApiExtensions } from "@/api/extensionPoints";
 import { invoke, operationIds } from "@/api/operations";
 import type { OperationId, OperationInput } from "@/api/operations";
 import { setApiTransport } from "@/api/transport";
-import { mockTransport } from "./transport";
+import { mockDesktopOwner, mockTransport } from "./transport";
 import { MOCK_INSTANCE_CREATOR } from "./fixtures";
+import { canOpenDesktop } from "@/api/domain/sandboxes";
 import { DISPOSABLE_CHECKPOINT, SEEDED_CHECKPOINT } from "./state";
 
 beforeAll(() => setApiTransport(mockTransport));
@@ -215,6 +216,19 @@ const INPUTS = {
   "egressPolicies.delete": { namespace: "platform", name: "package-mirrors" },
   "sandboxTemplates.list": {},
 
+  "sandboxes.list": {},
+  "sandboxes.get": { id: "3d5f8a12-7c44-4e0b-9b1a-6f2e0c8d4a01" },
+  "sandboxes.create": {
+    template: { namespace: "kagent", name: "desktop-sandbox" },
+    requestId: "swept-sandbox",
+    name: "Swept sandbox",
+    agentAccess: { restricted: true, agents: [{ namespace: "kagent", name: "k8s-agent-7f3a91c" }] },
+  },
+  // One nothing else here reads: the sweep is concurrent.
+  "sandboxes.delete": { id: "f09b6e71-4a5c-4d82-b3e4-5f6a7b8c9d04" },
+  "sandboxes.startDesktop": { id: "3d5f8a12-7c44-4e0b-9b1a-6f2e0c8d4a01" },
+  "sandboxes.setDesktopControl": { id: "3d5f8a12-7c44-4e0b-9b1a-6f2e0c8d4a01", owner: "human" as const },
+
   "agentInstances.rename": {
 
     id: "6f1c9d20-1b7a-4a1e-9a3f-2c0d8e5b1a44",
@@ -358,6 +372,89 @@ describe("the fixture backend", () => {
 
     const all = await invoke("prompts.list", {});
     expect(all.length).toBeGreaterThan(scoped.length);
+  });
+
+  describe("sandboxes", () => {
+    const READY_DESKTOP = "3d5f8a12-7c44-4e0b-9b1a-6f2e0c8d4a01";
+
+    it("lists only the caller's own", async () => {
+      const rows = await invoke("sandboxes.list", {});
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.creator === MOCK_INSTANCE_CREATOR)).toBe(true);
+    });
+
+    it("carries a ready sandbox whose template is annotated as desktop-capable", async () => {
+      const [sandbox, templates] = await Promise.all([
+        invoke("sandboxes.get", { id: READY_DESKTOP }),
+        invoke("sandboxTemplates.list", {}),
+      ]);
+      expect(sandbox.state).toBe("ready");
+      expect(canOpenDesktop(sandbox, templates)).toBe(true);
+      // And the gate is a gate: not every ready sandbox passes it.
+      const rows = await invoke("sandboxes.list", {});
+      expect(rows.some((row) => row.state === "ready" && !canOpenDesktop(row, templates))).toBe(true);
+    });
+
+    it("answers a retried create with the sandbox the first one made", async () => {
+      const input = { template: { namespace: "kagent", name: "desktop-sandbox" }, requestId: "retried-create" };
+      const first = await invoke("sandboxes.create", input);
+      const second = await invoke("sandboxes.create", input);
+      expect(second.id).toBe(first.id);
+    });
+
+    it("carries a shared sandbox and a restricted one, and reads an absent access as shared", async () => {
+      const rows = await invoke("sandboxes.list", {});
+      expect(rows.find((row) => row.id === READY_DESKTOP)?.agentAccess).toEqual({
+        restricted: true,
+        agents: [{ namespace: "kagent", name: "k8s-agent-7f3a91c" }],
+      });
+      expect(rows.some((row) => !row.agentAccess.restricted && row.agentAccess.agents.length === 0)).toBe(true);
+    });
+
+    it("stores the access a create chose, including restricted to nobody", async () => {
+      const template = { namespace: "kagent", name: "desktop-sandbox" };
+      const mine = await invoke("sandboxes.create", {
+        template,
+        requestId: "access-private",
+        agentAccess: { restricted: true, agents: [] },
+      });
+      expect(mine.agentAccess).toEqual({ restricted: true, agents: [] });
+      expect((await invoke("sandboxes.get", { id: mine.id })).agentAccess).toEqual({ restricted: true, agents: [] });
+
+      const shared = await invoke("sandboxes.create", { template, requestId: "access-shared" });
+      expect(shared.agentAccess).toEqual({ restricted: false, agents: [] });
+    });
+
+    it("refuses a template that is not prepared", async () => {
+      await expect(
+        invoke("sandboxes.create", { template: { namespace: "platform", name: "gpu-sandbox" }, requestId: "unprepared" }),
+      ).rejects.toMatchObject({ code: "FailedPrecondition" });
+    });
+
+    /*
+     * The guest services learn which sandbox a call is for from metadata alone, so
+     * these two only come out differently if the header reached the fake.
+     */
+    it("records who is driving, and refuses an owner the script does not know", async () => {
+      await invoke("sandboxes.setDesktopControl", { id: READY_DESKTOP, owner: "human" });
+      expect(mockDesktopOwner(READY_DESKTOP)).toBe("human");
+      await invoke("sandboxes.setDesktopControl", { id: READY_DESKTOP, owner: "agent" });
+      expect(mockDesktopOwner(READY_DESKTOP)).toBe("agent");
+      await expect(
+        invoke("sandboxes.setDesktopControl", { id: READY_DESKTOP, owner: "nobody" as "agent" }),
+      ).rejects.toThrow(/exited with code 2/);
+      // Three commands, each run to exit: a start and two polls half a second apart.
+    }, 15_000);
+
+    it("starts the desktop in the sandbox named by the call's metadata", async () => {
+      await expect(invoke("sandboxes.startDesktop", { id: READY_DESKTOP })).resolves.toBeUndefined();
+      await expect(
+        invoke("sandboxes.startDesktop", { id: "a1c2e3f4-0b1d-4c2e-8f3a-4b5c6d7e8f05" }),
+      ).rejects.toMatchObject({ code: "NotFound" });
+      await expect(
+        invoke("sandboxes.startDesktop", { id: "c47a9d50-2e3f-4b61-a7c8-9d0e1f2a3b03" }),
+      ).rejects.toMatchObject({ code: "FailedPrecondition" });
+    });
   });
 
   describe("agent instance listing", () => {

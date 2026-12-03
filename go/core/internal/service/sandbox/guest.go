@@ -27,6 +27,9 @@ type GuestDialer struct {
 	conn          *grpc.ClientConn
 	authenticator auth.AuthProvider
 	endpoint      string
+	// ports is nil when the router URL cannot serve CONNECT tunnels; portsErr says why.
+	ports    *substrate.ActorPortDialer
+	portsErr error
 }
 
 func NewGuestDialer(cfg *configv1.SubstrateConfig, authenticator auth.AuthProvider) (*GuestDialer, error) {
@@ -38,14 +41,15 @@ func NewGuestDialer(cfg *configv1.SubstrateConfig, authenticator auth.AuthProvid
 	if err != nil {
 		return nil, err
 	}
-	return &GuestDialer{conn: conn, authenticator: authenticator, endpoint: cfg.GetRouterUrl()}, nil
+	ports, portsErr := substrate.NewActorPortDialer(cfg)
+	return &GuestDialer{conn: conn, authenticator: authenticator, endpoint: cfg.GetRouterUrl(), ports: ports, portsErr: portsErr}, nil
 }
 
 func (d *GuestDialer) Close() error { return d.conn.Close() }
 
-// context replaces outgoing metadata. A caller cannot redirect a guest request
-// with an incoming actor header, authority, environment ID, or gRPC target.
-func (d *GuestDialer) context(ctx context.Context, instance *apiv1.Sandbox, revision *database.SandboxRevision) (context.Context, error) {
+// headers returns the caller's upstream credentials and the Actor route for one
+// guest request. Nothing in it comes from caller-supplied routing input.
+func (d *GuestDialer) headers(ctx context.Context, instance *apiv1.Sandbox, revision *database.SandboxRevision) (http.Header, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, d.endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -54,18 +58,34 @@ func (d *GuestDialer) context(ctx context.Context, instance *apiv1.Sandbox, revi
 	if !ok {
 		return nil, serviceerrors.NewUnauthenticated("Guest access requires authentication", nil)
 	}
-	if err := d.authenticator.UpstreamAuth(request, session, ""); err != nil {
+	// A person's credential is forwarded as before. A runtime caller has only
+	// its Actor JWT, which must never leave the controller: the sandbox service
+	// has already authorized it, and the router trusts the controller itself.
+	if session.Principal().RuntimeBinding == nil {
+		if err := d.authenticator.UpstreamAuth(request, session, ""); err != nil {
+			return nil, err
+		}
+	}
+	request.Header.Set("ate-target-actor", revision.ActorTemplateAtespace+"/"+substrate.ActorName(instance.Id))
+	return request.Header, nil
+}
+
+// context replaces outgoing metadata. A caller cannot redirect a guest request
+// with an incoming actor header, authority, environment ID, or gRPC target.
+func (d *GuestDialer) context(ctx context.Context, instance *apiv1.Sandbox, revision *database.SandboxRevision) (context.Context, error) {
+	header, err := d.headers(ctx, instance, revision)
+	if err != nil {
 		return nil, err
 	}
 	md := metadata.MD{}
-	for key, values := range request.Header {
+	for key, values := range header {
 		md[strings.ToLower(key)] = values
 	}
-	md.Set("ate-target-actor", revision.ActorTemplateAtespace+"/"+substrate.ActorName(instance.Id))
 	return metadata.NewOutgoingContext(ctx, md), nil
 }
 
-func (s *Service) guestAccess(ctx context.Context, id string, verb auth.Verb) (context.Context, context.CancelFunc, error) {
+// guestTarget authorizes the caller and resolves the ready sandbox's runtime.
+func (s *Service) guestTarget(ctx context.Context, id string, verb auth.Verb) (*apiv1.Sandbox, *database.SandboxRevision, error) {
 	if err := uuid.Validate(id); err != nil {
 		return nil, nil, serviceerrors.NewInvalidArgument("Sandbox ID must be a UUID", err)
 	}
@@ -79,6 +99,14 @@ func (s *Service) guestAccess(ctx context.Context, id string, verb auth.Verb) (c
 	revision, err := s.config.Store.GetSandboxRevision(ctx, instance.PreparedRevision)
 	if err != nil {
 		return nil, nil, serviceerrors.NewUnavailable("Cannot resolve sandbox runtime", err)
+	}
+	return instance, revision, nil
+}
+
+func (s *Service) guestAccess(ctx context.Context, id string, verb auth.Verb) (context.Context, context.CancelFunc, error) {
+	instance, revision, err := s.guestTarget(ctx, id, verb)
+	if err != nil {
+		return nil, nil, err
 	}
 	guestCtx, err := s.config.Guests.context(ctx, instance, revision)
 	if err != nil {

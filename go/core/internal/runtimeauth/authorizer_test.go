@@ -27,6 +27,35 @@ func (denyUsers) Scope(context.Context, auth.Principal, auth.Verb, string) (auth
 	return authorization.AuthorizationScope{Kind: authorization.ScopeNone}, nil
 }
 
+// An Agent may work on sandboxes only as far as the creator of its Session may.
+func TestActorSandboxAccessFollowsSessionCreator(t *testing.T) {
+	issuer := jwttest.New(t)
+	verifier, err := substrate.NewActorJWTVerifier(t.Context(), issuer.URL, issuer.CAFile, substrate.RuntimeJWTAudience)
+	require.NoError(t, err)
+	store := newBinding()
+	provider := runtimeauth.NewProvider(&authimpl.InsecureAuthenticator{}, verifier, store, issuer.URL)
+	identity, err := provider.Authenticate(t.Context(), http.Header{"Authorization": {"Bearer " + issuer.Token(t, issuer.Claims("team-a", substrate.ActorName(store.session.Id), store.actorUID))}}, nil)
+	require.NoError(t, err)
+	ctx := auth.AuthSessionTo(t.Context(), identity)
+	sandbox := auth.Resource{Type: "Sandbox", Name: uuid.NewString()}
+	template := auth.Resource{Type: "SandboxTemplate", Namespace: "team-a", Name: "desktop"}
+
+	t.Run("Given a Session whose creator may use sandboxes, when its Agent asks for a sandbox, assert that it is allowed", func(t *testing.T) {
+		policy := runtimeauth.NewAuthorizer(auth.NoopAuthorizer{}, store)
+		require.NoError(t, policy.Check(ctx, identity.Principal(), auth.VerbUpdate, sandbox))
+		require.NoError(t, policy.Check(ctx, identity.Principal(), auth.VerbGet, template))
+	})
+	t.Run("Given a Session whose creator may not use sandboxes, when its Agent asks for a sandbox, assert that it is refused", func(t *testing.T) {
+		policy := runtimeauth.NewAuthorizer(denyUsers{}, store)
+		require.Error(t, policy.Check(ctx, identity.Principal(), auth.VerbGet, sandbox))
+		require.Error(t, policy.Check(ctx, identity.Principal(), auth.VerbGet, template))
+	})
+	t.Run("Given any Session, when its Agent tries to change a SandboxTemplate, assert that it is refused", func(t *testing.T) {
+		policy := runtimeauth.NewAuthorizer(auth.NoopAuthorizer{}, store)
+		require.Error(t, policy.Check(ctx, identity.Principal(), auth.VerbUpdate, template))
+	})
+}
+
 func TestActorPolicyDoesNotInheritOwnerPermissions(t *testing.T) {
 	issuer := jwttest.New(t)
 	verifier, err := substrate.NewActorJWTVerifier(t.Context(), issuer.URL, issuer.CAFile, substrate.RuntimeJWTAudience)
@@ -63,7 +92,6 @@ func TestActorPolicyDoesNotInheritOwnerPermissions(t *testing.T) {
 			{"share", auth.VerbCreate, auth.Resource{Type: "SessionShare", Name: store.session.Id}, false},
 			{"own memory", auth.VerbList, auth.Resource{Type: "Memory", Name: "team-a/agent"}, true},
 			{"other memory", auth.VerbDelete, auth.Resource{Type: "Memory", Name: "team-a/other"}, false},
-			{"sandbox", auth.VerbGet, auth.Resource{Type: "Sandbox", Name: store.session.Id}, false},
 			{"namespaces", auth.VerbGet, auth.Resource{Type: "SystemNamespaces"}, false},
 			{"unknown", auth.VerbGet, auth.Resource{Type: "Extension"}, false},
 		} {

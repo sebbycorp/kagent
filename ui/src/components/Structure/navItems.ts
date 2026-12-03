@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   Boxes,
+  Container,
   LayoutDashboard,
   MessageSquareText,
   ShieldCheck,
@@ -75,6 +76,13 @@ export const coreNavItems: NavItem[] = [
     path: paths.prompts,
     icon: MessageSquareText,
     order: 500,
+  },
+  {
+    key: "sandboxes",
+    label: "Sandboxes",
+    path: paths.sandboxes,
+    icon: Container,
+    order: 550,
   },
   {
     key: "substrate",

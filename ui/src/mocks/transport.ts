@@ -90,6 +90,9 @@ import { ToolService } from "@/generated/kagent/api/v1/tools_pb";
 import { PromptTemplateService } from "@/generated/kagent/api/v1/prompts_pb";
 import { EgressPolicyService } from "@/generated/kagent/api/v1/egress_policies_pb";
 import { SandboxTemplateService } from "@/generated/kagent/api/v1/sandbox_templates_pb";
+import { SandboxService, type SandboxSchema } from "@/generated/kagent/api/v1/sandboxes_pb";
+import { ProcessService, ProcessState } from "@/generated/ateenv/v1alpha/guest_pb";
+import { SANDBOX_ID_HEADER, normalizeAgentAccess, type Sandbox } from "@/api/domain/sandboxes";
 import {
   destinationProblems,
   specProblems,
@@ -148,6 +151,9 @@ import {
   allEgressPolicies,
   saveEgressPolicy,
   deleteEgressPolicy,
+  allSandboxes,
+  saveSandbox,
+  deleteSandbox,
   allModels,
   allPromptDetails,
   allPromptSummaries,
@@ -1879,5 +1885,184 @@ on(SandboxTemplateService.method.listSandboxTemplates, (input, call) => {
         resource: structured("SandboxTemplate", row.resource),
         workloadImage: "",
       })),
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Sandboxes, and the guest process service the desktop is started through
+// ---------------------------------------------------------------------------
+
+function sandboxMessage(row: Sandbox): MessageInitShape<typeof SandboxSchema> {
+  return {
+    id: row.id,
+    creator: row.creator,
+    sandboxTemplate: row.template ? splitRef(row.template) : undefined,
+    state: PB_STATE_BY_NAME[row.state],
+    operation: PB_OPERATION_BY_NAME[row.operation],
+    failure: row.failure
+      ? { reason: row.failure.reason ?? "", message: row.failure.message ?? "" }
+      : undefined,
+    name: row.name,
+    createdAt: stamp(row.createdAt),
+    updatedAt: stamp(row.createdAt),
+    expiresAt: stamp(row.expiresAt),
+    // Absent for shared, as the controller leaves it for a sandbox nobody restricted.
+    agentAccess: row.agentAccess.restricted ? row.agentAccess : undefined,
+  };
+}
+
+/** The caller's own sandbox. Somebody else's is not found, as with a Session. */
+function sandboxFor(id: string, call: MockCall): Sandbox {
+  if (!UUID.test(id)) {
+    throw new ConnectError(`sandbox_id is invalid: "${id}" is not a UUID.`, Code.InvalidArgument);
+  }
+  const found =
+    call.scenario === "empty"
+      ? undefined
+      : allSandboxes().find((row) => row.id === id && row.creator === MOCK_INSTANCE_CREATOR);
+  if (!found) throw notFound(`Sandbox ${id}`);
+  return found;
+}
+
+on(SandboxService.method.listSandboxes, (input, call) => {
+  if (call.scenario === "empty") return { sandboxes: [], page: {} };
+  const template = input.sandboxTemplate
+    ? `${input.sandboxTemplate.namespace}/${input.sandboxTemplate.name}`
+    : "";
+  return {
+    sandboxes: allSandboxes()
+      .filter((row) => row.creator === MOCK_INSTANCE_CREATOR && (!template || row.template === template))
+      .map(sandboxMessage),
+    page: {},
+  };
+});
+
+on(SandboxService.method.getSandbox, (input, call) => ({
+  sandbox: sandboxMessage(sandboxFor(input.sandboxId, call)),
+}));
+
+/** `request_id` to sandbox id, so a retried create answers with the first one's sandbox. */
+const sandboxByRequest = new Map<string, string>();
+
+on(SandboxService.method.createSandbox, (input) => {
+  if (input.requestId === "" || input.requestId.length > 128) {
+    throw new ConnectError("request_id must be 1-128 characters", Code.InvalidArgument);
+  }
+  if (input.name.length > 200) {
+    throw new ConnectError("name must be at most 200 characters", Code.InvalidArgument);
+  }
+  // The proto's own rules: agents only on a restricted access, and at most 32.
+  const access = input.agentAccess;
+  if (access && !access.restricted && access.agents.length > 0) {
+    throw new ConnectError("agent_access.agents may only be set when restricted is true", Code.InvalidArgument);
+  }
+  if (access && access.agents.length > 32) {
+    throw new ConnectError("agent_access.agents must have at most 32 items", Code.InvalidArgument);
+  }
+  const ref = `${input.sandboxTemplate?.namespace ?? ""}/${input.sandboxTemplate?.name ?? ""}`;
+  const template = mockSandboxTemplates.find((row) => row.ref === ref);
+  if (!template) throw notFound(`SandboxTemplate ${ref}`);
+  if (!template.resource.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True")) {
+    throw new ConnectError(`SandboxTemplate ${ref} is not ready`, Code.FailedPrecondition);
+  }
+
+  const existing = allSandboxes().find((row) => row.id === sandboxByRequest.get(input.requestId));
+  if (existing) return { sandbox: sandboxMessage(existing) };
+
+  // Ready at once: creation runs inline on the controller, so the answer to a
+  // create is a sandbox that exists.
+  const now = Date.now();
+  const sandbox = saveSandbox({
+    id: randomId(),
+    name: input.name,
+    creator: MOCK_INSTANCE_CREATOR,
+    template: ref,
+    state: "ready",
+    operation: "unspecified",
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 60 * 60_000).toISOString(),
+    agentAccess: normalizeAgentAccess(access),
+  });
+  sandboxByRequest.set(input.requestId, sandbox.id);
+  return { sandbox: sandboxMessage(sandbox) };
+});
+
+on(SandboxService.method.deleteSandbox, (input, call) => {
+  const sandbox = sandboxFor(input.sandboxId, call);
+  deleteSandbox(sandbox.id);
+  return { sandbox: sandboxMessage({ ...sandbox, state: "deleted" }) };
+});
+
+/**
+ * The sandbox a guest call is for, which travels as metadata and not in the request.
+ *
+ * Refused without it, as the apiserver refuses it: a fake that answered anyway would
+ * let the header go missing in the client and nothing here would notice.
+ */
+function guestSandbox(call: MockCall): Sandbox {
+  const id = call.headers[SANDBOX_ID_HEADER];
+  if (!id) throw new ConnectError(`${SANDBOX_ID_HEADER} metadata is required`, Code.InvalidArgument);
+  const sandbox = sandboxFor(id, call);
+  if (sandbox.state !== "ready") {
+    throw new ConnectError(`Sandbox ${id} is not ready`, Code.FailedPrecondition);
+  }
+  return sandbox;
+}
+
+/** Started processes by id, each with the sandbox it runs in and how it will exit. */
+const mockProcesses = new Map<string, { sandboxId: string; command: string[]; polls: number; exitCode: number }>();
+
+/** Who `desktop-control` last said is driving each sandbox's desktop. Agent until told otherwise. */
+const desktopOwners = new Map<string, string>();
+
+/** Who is driving a fixture sandbox's desktop, for a test to read back. */
+export function mockDesktopOwner(sandboxId: string): string {
+  return desktopOwners.get(sandboxId) ?? "agent";
+}
+
+/**
+ * What a command does and exits with, for the two the UI runs.
+ *
+ * `desktop-control` is modelled because its effect is the point of calling it; any
+ * other command "succeeds" without doing anything, which is all a lifecycle fake
+ * can honestly claim.
+ */
+function runMockCommand(sandboxId: string, command: readonly string[]): number {
+  if (command[0] !== "desktop-control") return 0;
+  const owner = command[1];
+  if (owner === "status") return 0;
+  if (owner !== "human" && owner !== "agent") return 2;
+  desktopOwners.set(sandboxId, owner);
+  return 0;
+}
+
+/*
+ * Only the lifecycle is faked. Nothing runs, and in particular no desktop starts:
+ * the VNC relay is a WebSocket the fixtures do not serve, and the desktop page says
+ * so itself rather than relying on this to fail.
+ */
+on(ProcessService.method.startProcess, (input, call) => {
+  const sandbox = guestSandbox(call);
+  if (input.command.length === 0) throw new ConnectError("command is required", Code.InvalidArgument);
+  const processId = randomId();
+  const exitCode = runMockCommand(sandbox.id, input.command);
+  mockProcesses.set(processId, { sandboxId: sandbox.id, command: input.command, polls: 0, exitCode });
+  return { processId, command: input.command, pid: 4242, state: ProcessState.RUNNING };
+});
+
+on(ProcessService.method.getProcess, (input, call) => {
+  const sandbox = guestSandbox(call);
+  const started = mockProcesses.get(input.processId);
+  if (!started || started.sandboxId !== sandbox.id) throw notFound(`process ${input.processId}`);
+  // Running on the first look and exited on the second, so a caller that reads the
+  // state once and assumes is caught.
+  started.polls += 1;
+  const exited = started.polls > 1;
+  return {
+    processId: input.processId,
+    command: started.command,
+    pid: 4242,
+    state: exited ? ProcessState.EXITED : ProcessState.RUNNING,
+    exitCode: exited ? started.exitCode : 0,
   };
 });

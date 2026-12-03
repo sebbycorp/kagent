@@ -72,6 +72,7 @@ import type {
 } from "./domain/agentTemplates";
 import type { EgressPolicy, EgressPolicyResource } from "./domain/egressPolicies";
 import type { SandboxTemplate } from "./domain/sandboxTemplates";
+import type { DesktopControlOwner, Sandbox, SandboxAgentAccess } from "./domain/sandboxes";
 
 /** An operation that takes nothing. Written `{}` at the call site. */
 export type NoInput = Record<string, never>;
@@ -84,6 +85,11 @@ export interface ResourceRefInput {
 
 /** A database-backed conversation, identified by UUID. */
 export interface AgentInstanceRef {
+  id: string;
+}
+
+/** A database-backed sandbox, identified by UUID. */
+export interface SandboxRef {
   id: string;
 }
 
@@ -344,6 +350,45 @@ export interface OperationMap {
   "egressPolicies.delete": { input: ResourceRefInput; output: void };
   /** Empty namespace lists every namespace the caller may read. */
   "sandboxTemplates.list": { input: { namespace?: string }; output: SandboxTemplate[] };
+
+  /** The caller's own sandboxes; the controller never lists anybody else's. */
+  "sandboxes.list": { input: { template?: ResourceRefInput }; output: Sandbox[] };
+  "sandboxes.get": { input: SandboxRef; output: Sandbox };
+  /**
+   * Creates a sandbox from a prepared template. Runs inline, so it answers once the
+   * sandbox exists; a retry after a failure must repeat the same `requestId`.
+   */
+  "sandboxes.create": {
+    input: {
+      template: ResourceRefInput;
+      requestId: string;
+      name?: string;
+      /** Omitted is shared with every agent acting for the caller. Fixed at creation. */
+      agentAccess?: SandboxAgentAccess;
+    };
+    output: Sandbox;
+  };
+  "sandboxes.delete": { input: SandboxRef; output: void };
+  /**
+   * Starts the desktop inside a sandbox and resolves once it is listening.
+   *
+   * Two guest RPCs as one operation: `StartProcess` of the image's start script, then
+   * `GetProcess` until it exits. The script is idempotent, so calling this for a
+   * desktop that is already up is cheap and is how a page makes sure before
+   * connecting. Rejects when the script exits nonzero or does not finish in time.
+   */
+  "sandboxes.startDesktop": { input: SandboxRef; output: void };
+  /**
+   * Says who is driving a sandbox's desktop, by running `desktop-control` inside it.
+   *
+   * While the owner is `human` the sandbox refuses the agent's synthetic input, so a
+   * person and the agent do not fight over one mouse; `agent` hands it back. Resolves
+   * once the command has exited, and rejects if it exits nonzero.
+   */
+  "sandboxes.setDesktopControl": {
+    input: SandboxRef & { owner: DesktopControlOwner };
+    output: void;
+  };
 
   "namespaces.list": { input: NoInput; output: NamespaceResponse[] };
   /**

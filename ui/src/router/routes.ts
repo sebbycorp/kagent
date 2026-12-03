@@ -106,6 +106,9 @@ export const paths = {
 
   substrate: "/substrate",
 
+  sandboxes: "/sandboxes",
+  sandboxDesktop: "/sandboxes/:id/desktop",
+
   appDetail: "/apps/:appName",
 
   /*
