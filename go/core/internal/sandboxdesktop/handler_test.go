@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	authimpl "github.com/kagent-dev/kagent/go/core/internal/httpserver/auth"
@@ -89,6 +90,87 @@ func TestDesktopRelay(t *testing.T) {
 	})
 }
 
+func TestDesktopRelayDoesNotTrustTheSandbox(t *testing.T) {
+	t.Run("Given a sandbox that sets a cookie on the upgrade, when a client opens the VNC WebSocket, assert that the upgrade succeeds without the cookie", func(t *testing.T) {
+		fixture := newFixture(t)
+		*fixture.desktopAnswer = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Protocol: binary\r\nSet-Cookie: session=planted; Path=/\r\nX-Injected: yes\r\n\r\n"
+		conn, _, response := fixture.upgrade(t, nil)
+		defer conn.Close()
+
+		if response.StatusCode != http.StatusSwitchingProtocols {
+			t.Fatalf("status = %d, want 101", response.StatusCode)
+		}
+		if response.Header.Get("Set-Cookie") != "" || response.Header.Get("X-Injected") != "" {
+			t.Fatalf("sandbox headers reached the client: %v", response.Header)
+		}
+		if response.Header.Get("Sec-WebSocket-Protocol") != "binary" {
+			t.Errorf("subprotocol = %q, want binary", response.Header.Get("Sec-WebSocket-Protocol"))
+		}
+	})
+
+	t.Run("Given a sandbox that answers with a page instead of an upgrade, when a client opens the VNC WebSocket, assert that none of the page reaches the client", func(t *testing.T) {
+		fixture := newFixture(t)
+		*fixture.desktopAnswer = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: session=planted\r\nContent-Length: 22\r\nConnection: close\r\n\r\n<script>evil()</script>"
+		conn, _, response := fixture.upgrade(t, nil)
+		defer conn.Close()
+
+		if response.StatusCode != http.StatusBadGateway {
+			t.Fatalf("status = %d, want 502", response.StatusCode)
+		}
+		body, _ := io.ReadAll(response.Body)
+		if response.Header.Get("Set-Cookie") != "" || strings.Contains(string(body), "evil") {
+			t.Fatalf("sandbox response reached the client: %v %q", response.Header, body)
+		}
+	})
+}
+
+func TestDesktopRelayOrigin(t *testing.T) {
+	scenarios := []struct {
+		name   string
+		header func(host string) http.Header
+		want   int
+	}{
+		{
+			"Given a sandbox desktop, when the page that served the UI opens the WebSocket, assert that it is upgraded",
+			func(host string) http.Header { return http.Header{"Origin": {"http://" + host}} },
+			http.StatusSwitchingProtocols,
+		},
+		{
+			"Given a sandbox desktop, when a page on the same host but another port opens the WebSocket, assert that it is forbidden",
+			func(host string) http.Header { return http.Header{"Origin": {"http://127.0.0.1:1"}} },
+			http.StatusForbidden,
+		},
+		{
+			"Given a UI proxy that forwards the browser's host, when the page on that host opens the WebSocket, assert that it is upgraded",
+			func(string) http.Header {
+				return http.Header{"Origin": {"https://kagent.example.com"}, "X-Forwarded-Host": {"kagent.example.com"}}
+			},
+			http.StatusSwitchingProtocols,
+		},
+		{
+			"Given a UI proxy that forwards the browser's host, when a page on another port of that host opens the WebSocket, assert that it is forbidden",
+			func(string) http.Header {
+				return http.Header{"Origin": {"https://kagent.example.com:8443"}, "X-Forwarded-Host": {"kagent.example.com"}}
+			},
+			http.StatusForbidden,
+		},
+	}
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := newFixture(t)
+			target, err := url.Parse(fixture.url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn, _, response := fixture.upgrade(t, scenario.header(target.Host))
+			defer conn.Close()
+			if response.StatusCode != scenario.want {
+				t.Fatalf("status = %d, want %d", response.StatusCode, scenario.want)
+			}
+		})
+	}
+}
+
 type fakeDialer struct {
 	desktop   string
 	err       error
@@ -109,13 +191,19 @@ type fixture struct {
 	url             string
 	dialer          *fakeDialer
 	desktopRequests chan *http.Request
+	// desktopAnswer is the raw HTTP response the desktop sends to the handshake.
+	desktopAnswer *string
 }
+
+const upgradeAnswer = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
 
 // newFixture serves the relay in front of a desktop that accepts any upgrade
 // and echoes the bytes that follow.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	requests := make(chan *http.Request, 1)
+	answer := new(string)
+	*answer = upgradeAnswer
 	desktop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests <- r
 		conn, buffered, err := http.NewResponseController(w).Hijack()
@@ -124,7 +212,7 @@ func newFixture(t *testing.T) *fixture {
 			return
 		}
 		defer conn.Close()
-		_, _ = buffered.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+		_, _ = buffered.WriteString(*answer)
 		_ = buffered.Flush()
 		_, _ = io.Copy(conn, buffered)
 	}))
@@ -139,6 +227,7 @@ func newFixture(t *testing.T) *fixture {
 		url:             relay.URL + "/api/sandboxes/0198c2a0-0000-7000-8000-000000000001/vnc",
 		dialer:          dialer,
 		desktopRequests: requests,
+		desktopAnswer:   answer,
 	}
 }
 

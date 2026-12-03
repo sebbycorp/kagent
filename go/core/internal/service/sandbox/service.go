@@ -163,6 +163,12 @@ func (s *Service) Create(ctx context.Context, request *apiv1.CreateSandboxReques
 	if err != nil {
 		return nil, sandboxError(err)
 	}
+	// A request ID is scoped to the owner, not to an agent. A replay returns
+	// the sandbox the first request made, which may not admit this agent: an
+	// agent that repeats another agent's request must not be handed its sandbox.
+	if !agentMayUse(instance.GetAgentAccess(), who.agent) {
+		return nil, sandboxError(database.ErrIdempotencyConflict)
+	}
 	return s.run(ctx, instance.Id, apiv1.RuntimeOperation_RUNTIME_OPERATION_CREATE)
 }
 
